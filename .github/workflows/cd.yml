@@ -1,0 +1,182 @@
+name: CD - Continuous Deployment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  deploy:
+    name: Deploy to ${{ github.event.inputs.environment || 'production' }}
+    runs-on: ubuntu-latest
+    environment: 
+      name: ${{ github.event.inputs.environment || 'production' }}
+      url: ${{ steps.deploy.outputs.url }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Build application
+        run: pnpm build
+        env:
+          NODE_ENV: production
+      
+      - name: Deploy to Server via SSH
+        id: deploy
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            # Navigate to application directory
+            cd ${{ secrets.DEPLOY_PATH || '/home/aiapp/ai-model-comparator' }}
+            
+            # Backup current version
+            echo "Creating backup..."
+            cp -r . ../ai-model-comparator-backup-$(date +%Y%m%d_%H%M%S)
+            
+            # Pull latest changes
+            echo "Pulling latest changes..."
+            git fetch origin
+            git reset --hard origin/main
+            
+            # Install dependencies
+            echo "Installing dependencies..."
+            pnpm install --frozen-lockfile
+            
+            # Run database migrations
+            echo "Running database migrations..."
+            pnpm db:push
+            
+            # Build application
+            echo "Building application..."
+            pnpm build
+            
+            # Restart application with PM2
+            echo "Restarting application..."
+            pm2 restart ai-model-comparator || pm2 start ecosystem.config.js
+            
+            # Save PM2 configuration
+            pm2 save
+            
+            # Wait for application to start
+            sleep 5
+            
+            # Check application status
+            pm2 status ai-model-comparator
+            
+            # Verify application is responding
+            curl -f http://localhost:3000 || exit 1
+            
+            echo "Deployment completed successfully!"
+      
+      - name: Notify deployment success
+        if: success()
+        run: |
+          echo "✅ Deployment to ${{ github.event.inputs.environment || 'production' }} successful!"
+          echo "Commit: ${{ github.sha }}"
+          echo "Author: ${{ github.actor }}"
+      
+      - name: Notify deployment failure
+        if: failure()
+        run: |
+          echo "❌ Deployment to ${{ github.event.inputs.environment || 'production' }} failed!"
+          echo "Please check the logs and rollback if necessary."
+      
+      - name: Rollback on failure
+        if: failure()
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            cd ${{ secrets.DEPLOY_PATH || '/home/aiapp/ai-model-comparator' }}
+            
+            # Find latest backup
+            LATEST_BACKUP=$(ls -td ../ai-model-comparator-backup-* | head -1)
+            
+            if [ -n "$LATEST_BACKUP" ]; then
+              echo "Rolling back to: $LATEST_BACKUP"
+              
+              # Stop application
+              pm2 stop ai-model-comparator
+              
+              # Restore backup
+              rm -rf ./*
+              cp -r $LATEST_BACKUP/* .
+              
+              # Restart application
+              pm2 restart ai-model-comparator
+              
+              echo "Rollback completed"
+            else
+              echo "No backup found for rollback"
+              exit 1
+            fi
+
+  health-check:
+    name: Post-Deployment Health Check
+    needs: deploy
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Wait for deployment
+        run: sleep 10
+      
+      - name: Check application health
+        run: |
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" ${{ secrets.APP_URL || 'https://yourdomain.com' }})
+          if [ $RESPONSE -eq 200 ]; then
+            echo "✅ Application is healthy (HTTP $RESPONSE)"
+          else
+            echo "❌ Application health check failed (HTTP $RESPONSE)"
+            exit 1
+          fi
+      
+      - name: Check API endpoints
+        run: |
+          # Test API health endpoint (if exists)
+          curl -f ${{ secrets.APP_URL || 'https://yourdomain.com' }}/api/health || echo "No health endpoint"
+          
+          # Test main page
+          curl -f ${{ secrets.APP_URL || 'https://yourdomain.com' }} || exit 1
+      
+      - name: Notify team
+        if: always()
+        run: |
+          if [ $? -eq 0 ]; then
+            echo "✅ Health check passed - Application is running correctly"
+          else
+            echo "❌ Health check failed - Please investigate"
+          fi
