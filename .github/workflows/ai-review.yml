@@ -1,0 +1,173 @@
+name: AI Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  ai-review:
+    name: AI Code Review
+    runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]' && github.actor != 'github-actions[bot]'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get PR diff
+        id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git diff origin/${{ github.base_ref }}...HEAD -- \
+            '*.ts' '*.tsx' '*.js' '*.mjs' '*.json' '*.yml' '*.yaml' '*.md' \
+            ':!*.lock' ':!dist/*' ':!node_modules/*' \
+            | head -8000 > /tmp/pr_diff.txt
+
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD | wc -l)
+          echo "changed_files=$CHANGED" >> $GITHUB_OUTPUT
+
+      - name: Run AI Review
+        id: review
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          CHANGED_FILES: ${{ steps.diff.outputs.changed_files }}
+        run: |
+          cat > /tmp/run_review.py << 'PYEOF'
+          import os, json, urllib.request, urllib.error
+
+          api_key = os.environ.get("OPENAI_API_KEY", "")
+          if not api_key:
+              msg = "AI review skipped: OPENAI_API_KEY secret not configured."
+              with open("/tmp/review.md", "w") as f:
+                  f.write("WARNING: " + msg)
+              print(msg)
+              exit(0)
+
+          with open("/tmp/pr_diff.txt") as f:
+              diff = f.read()
+
+          pr_title  = os.environ.get("PR_TITLE", "")
+          pr_body   = os.environ.get("PR_BODY", "") or "(no description)"
+          pr_author = os.environ.get("PR_AUTHOR", "")
+          base      = os.environ.get("BASE_BRANCH", "main")
+          head      = os.environ.get("HEAD_BRANCH", "")
+          n_files   = os.environ.get("CHANGED_FILES", "?")
+
+          system_prompt = (
+              "You are a senior TypeScript/React engineer reviewing a pull request for "
+              "AI Model Comparator - a full-stack app built with React 19, tRPC 11, "
+              "Drizzle ORM, Express 4, and Tailwind 4.\n\n"
+              "Your review must be structured, concise, and actionable. Focus on:\n"
+              "1. Correctness - logic errors, type safety, broken tRPC contracts\n"
+              "2. Security - exposed secrets, SQL injection, missing auth guards, CORS issues\n"
+              "3. Performance - N+1 queries, missing indexes, unnecessary re-renders\n"
+              "4. Test coverage - are new procedures covered by vitest tests?\n"
+              "5. Code style - follows project conventions (no raw fetch/axios, "
+              "no file bytes in DB, UTC timestamps)\n\n"
+              "Format your response as Markdown with these exact sections:\n"
+              "## Summary\n"
+              "One paragraph overview of what the PR does.\n\n"
+              "## Looks Good\n"
+              "Bullet list of things done well (max 5).\n\n"
+              "## Issues Found\n"
+              "Numbered list. For each issue: severity tag [CRITICAL/MAJOR/MINOR], "
+              "file:line if known, clear description, and a suggested fix.\n"
+              "If no issues, write 'No issues found.'\n\n"
+              "## Suggestions\n"
+              "Optional improvements that are not blocking (max 3).\n\n"
+              "## Verdict\n"
+              "One of: APPROVE | REQUEST CHANGES | COMMENT\n"
+              "One sentence reason."
+          )
+
+          user_message = (
+              f"PR: {pr_title}\n"
+              f"Author: {pr_author}\n"
+              f"Branch: {head} -> {base}\n"
+              f"Files changed: {n_files}\n\n"
+              f"Description:\n{pr_body}\n\n"
+              f"Diff (may be truncated at 8000 lines):\n```diff\n{diff[:12000]}\n```"
+          )
+
+          payload = json.dumps({
+              "model": "gpt-4o",
+              "messages": [
+                  {"role": "system", "content": system_prompt},
+                  {"role": "user",   "content": user_message},
+              ],
+              "max_tokens": 1500,
+              "temperature": 0.2,
+          }).encode()
+
+          req = urllib.request.Request(
+              "https://api.openai.com/v1/chat/completions",
+              data=payload,
+              headers={
+                  "Content-Type": "application/json",
+                  "Authorization": f"Bearer {api_key}",
+              },
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=60) as resp:
+                  data = json.load(resp)
+              review = data["choices"][0]["message"]["content"].strip()
+          except urllib.error.HTTPError as e:
+              body = e.read().decode()
+              review = f"AI review failed (HTTP {e.code}): {body[:300]}"
+          except Exception as e:
+              review = f"AI review failed: {str(e)[:200]}"
+
+          with open("/tmp/review.md", "w") as f:
+              f.write(review)
+
+          print("Review generated successfully.")
+          PYEOF
+          python3 /tmp/run_review.py
+
+      - name: Post review comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f /tmp/review.md ]; then
+            echo "No review file found, skipping."
+            exit 0
+          fi
+
+          # Delete any previous AI review comment to keep the thread clean
+          EXISTING=$(gh api \
+            repos/$REPO/issues/$PR_NUMBER/comments \
+            --jq '.[] | select(.body | startswith("<!-- ai-review-bot -->")) | .id' \
+            2>/dev/null | head -1)
+
+          if [ -n "$EXISTING" ]; then
+            gh api --method DELETE repos/$REPO/issues/comments/$EXISTING 2>/dev/null || true
+          fi
+
+          # Build the comment body and post it
+          {
+            echo "<!-- ai-review-bot -->"
+            echo "## Robot AI Code Review"
+            echo ""
+            cat /tmp/review.md
+            echo ""
+            echo "---"
+            echo "*Automated review by GitHub Actions*"
+          } > /tmp/comment.md
+
+          gh pr comment $PR_NUMBER --repo $REPO --body-file /tmp/comment.md
