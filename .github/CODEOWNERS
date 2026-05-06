@@ -1,0 +1,29 @@
+# CODEOWNERS
+# Each line is a file pattern followed by one or more owners.
+# Owners are automatically requested for review when a PR touches matching files.
+# More specific rules override less specific ones (last match wins).
+# Docs: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default owner for everything not matched below
+* @your-github-username
+
+# Core framework — auth, context, session handling
+server/_core/                   @your-github-username
+
+# Database schema and migrations — requires careful review
+drizzle/                        @your-github-username
+
+# CI/CD and GitHub configuration
+.github/                        @your-github-username
+
+# Stripe and billing logic
+server/routersStripe.ts         @your-github-username
+client/src/pages/Billing.tsx    @your-github-username
+
+# Security-sensitive auth flows
+server/routersMagicAuth.ts      @your-github-username
+server/routersPasswordReset.ts  @your-github-username
+server/skillScanner.ts          @your-github-username
+
+# Environment and secrets configuration
+.env.example                    @your-github-username

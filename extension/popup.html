@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Comparator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 380px; min-height: 500px; max-height: 620px;
+      background: #0f172a; color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; background: #1e293b;
+      border-bottom: 1px solid #334155; flex-shrink: 0;
+    }
+    .header-logo {
+      width: 28px; height: 28px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      border-radius: 6px; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 12px; color: white; flex-shrink: 0;
+    }
+    .header-title { font-weight: 600; font-size: 13px; color: #f1f5f9; flex: 1; }
+    .header-user { font-size: 11px; color: #64748b; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .open-app-btn {
+      font-size: 11px; color: #6366f1; text-decoration: none; padding: 3px 8px;
+      border: 1px solid #6366f1; border-radius: 4px; transition: all 0.15s;
+    }
+    .open-app-btn:hover { background: #6366f1; color: white; }
+    #auth-gate {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 16px; padding: 32px 24px; text-align: center;
+    }
+    #auth-gate p { color: #94a3b8; font-size: 13px; line-height: 1.5; }
+    .login-btn {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: white; border: none; padding: 10px 24px;
+      border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    /* ── Tabs ── */
+    .tabs { display: flex; background: #1e293b; border-bottom: 1px solid #334155; flex-shrink: 0; overflow-x: auto; }
+    .tab {
+      flex: 1; min-width: 60px; padding: 8px 4px; text-align: center; font-size: 11px; font-weight: 500;
+      color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; white-space: nowrap;
+    }
+    .tab:hover { color: #94a3b8; }
+    .tab.active { color: #6366f1; border-bottom-color: #6366f1; }
+    /* ── Search ── */
+    .search-bar { padding: 8px 10px; background: #1e293b; border-bottom: 1px solid #334155; flex-shrink: 0; }
+    .search-bar input {
+      width: 100%; background: #0f172a; border: 1px solid #334155;
+      border-radius: 6px; padding: 6px 10px; color: #e2e8f0; font-size: 12px; outline: none;
+    }
+    .search-bar input:focus { border-color: #6366f1; }
+    /* ── Content ── */
+    .content { flex: 1; overflow-y: auto; padding: 8px 10px; }
+    .content::-webkit-scrollbar { width: 4px; }
+    .content::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+    /* ── Cards ── */
+    .prompt-card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 6px; cursor: pointer; transition: all 0.15s;
+    }
+    .prompt-card:hover { border-color: #6366f1; background: #1e2d45; }
+    .skill-card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 6px; transition: all 0.15s;
+    }
+    .skill-card:hover { border-color: #8b5cf6; background: #1e1e3a; }
+    .skill-card.favorite { border-color: #7c3aed; }
+    .prompt-text {
+      font-size: 12px; color: #cbd5e1; line-height: 1.5;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; margin-bottom: 6px;
+    }
+    .skill-title { font-size: 12px; font-weight: 600; color: #f1f5f9; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .skill-text {
+      font-size: 11px; color: #94a3b8; font-family: monospace; line-height: 1.4;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; margin-bottom: 6px; background: #0f172a; border-radius: 4px; padding: 4px 6px;
+    }
+    .skill-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+    .skill-badge {
+      font-size: 9px; padding: 1px 5px; border-radius: 3px;
+      background: #312e81; color: #a5b4fc; border: 1px solid #4338ca;
+    }
+    .skill-badge.fav { background: #4c1d95; color: #c4b5fd; border-color: #7c3aed; }
+    .prompt-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .prompt-date { font-size: 10px; color: #475569; }
+    .prompt-actions { display: flex; gap: 4px; }
+    /* ── Buttons ── */
+    .action-btn {
+      padding: 3px 8px; border-radius: 4px; font-size: 10px;
+      font-weight: 500; cursor: pointer; border: none; transition: all 0.15s;
+    }
+    .btn-paste { background: #1d4ed8; color: white; }
+    .btn-paste:hover { background: #1e40af; }
+    .btn-compare { background: #7c3aed; color: white; }
+    .btn-compare:hover { background: #6d28d9; }
+    .btn-copy { background: #334155; color: #94a3b8; }
+    .btn-copy:hover { background: #475569; color: #e2e8f0; }
+    .btn-save { background: #065f46; color: #6ee7b7; }
+    .btn-save:hover { background: #047857; }
+    .btn-rewrite { background: #7c2d12; color: #fdba74; font-weight: 600; }
+    .btn-rewrite:hover { background: #9a3412; }
+    .btn-rewrite:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-skill { background: #4c1d95; color: #c4b5fd; }
+    .btn-skill:hover { background: #5b21b6; }
+    .btn-test { background: #1e3a5f; color: #93c5fd; }
+    .btn-test:hover { background: #1e40af; }
+    .btn-classify { background: #0f4c75; color: #7dd3fc; font-weight: 600; }
+    .btn-classify:hover { background: #0369a1; }
+    /* ── Selection tab ── */
+    .selection-area { padding: 10px; flex-shrink: 0; }
+    .selection-box {
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+      padding: 10px 12px; min-height: 60px; max-height: 110px; overflow-y: auto;
+      font-size: 12px; color: #cbd5e1; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    }
+    .selection-box.empty-hint { color: #475569; font-style: italic; }
+    .selection-meta { font-size: 10px; color: #475569; margin-top: 4px; }
+    .selection-actions {
+      display: flex; gap: 6px; padding: 6px 10px;
+      border-bottom: 1px solid #334155; flex-shrink: 0;
+    }
+    .selection-actions .action-btn { flex: 1; text-align: center; padding: 5px 4px; font-size: 11px; }
+    .engine-picker-row {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-bottom: 1px solid #334155; flex-shrink: 0;
+    }
+    .engine-picker-row label { font-size: 11px; color: #94a3b8; white-space: nowrap; }
+    .engine-picker-row select {
+      flex: 1; background: #1e293b; border: 1px solid #334155;
+      border-radius: 6px; padding: 4px 8px; color: #e2e8f0; font-size: 11px; outline: none; cursor: pointer;
+    }
+    .engine-picker-row select:focus { border-color: #6366f1; }
+    .credit-row { padding: 4px 10px 6px; flex-shrink: 0; }
+    .credit-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #1e293b; border: 1px solid #334155;
+      border-radius: 4px; padding: 2px 7px; font-size: 10px; color: #94a3b8;
+    }
+    .credit-badge.free { border-color: #065f46; color: #6ee7b7; }
+    .credit-badge.paid { border-color: #7c2d12; color: #fdba74; }
+    .rewrite-result { flex: 1; overflow-y: auto; padding: 10px; }
+    .rewrite-result-label {
+      font-size: 10px; font-weight: 600; color: #6366f1;
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;
+    }
+    .rewrite-result-box {
+      background: #1e293b; border: 1px solid #6366f1; border-radius: 8px;
+      padding: 10px 12px; font-size: 12px; color: #e2e8f0; line-height: 1.5;
+      white-space: pre-wrap; word-break: break-word; margin-bottom: 8px;
+    }
+    .rewrite-changes { font-size: 10px; color: #64748b; line-height: 1.6; padding-left: 14px; margin-bottom: 8px; }
+    .rewrite-actions { display: flex; gap: 6px; }
+    .rewrite-actions .action-btn { flex: 1; text-align: center; padding: 5px 4px; font-size: 11px; }
+    /* ── Classify banner ── */
+    .classify-banner {
+      margin: 8px 10px 0; padding: 8px 10px; border-radius: 6px;
+      background: #0f2744; border: 1px solid #1d4ed8; font-size: 11px; color: #93c5fd;
+      display: none; flex-direction: column; gap: 4px;
+    }
+    .classify-banner.show { display: flex; }
+    .classify-banner.skill-type { background: #1a0f3a; border-color: #7c3aed; color: #c4b5fd; }
+    .classify-banner.other-type { background: #1a1a1a; border-color: #475569; color: #94a3b8; }
+    .classify-title { font-weight: 600; font-size: 12px; }
+    .classify-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+    /* ── Paste classify section ── */
+    .paste-section { padding: 8px 10px; border-bottom: 1px solid #334155; flex-shrink: 0; }
+    .paste-section textarea {
+      width: 100%; background: #0f172a; border: 1px solid #334155;
+      border-radius: 6px; padding: 6px 10px; color: #e2e8f0; font-size: 11px;
+      outline: none; resize: none; font-family: monospace; line-height: 1.4;
+    }
+    .paste-section textarea:focus { border-color: #6366f1; }
+    .paste-section-actions { display: flex; gap: 6px; margin-top: 6px; }
+    .paste-section-actions .action-btn { flex: 1; text-align: center; padding: 5px 4px; font-size: 11px; }
+    /* ── Settings tab ── */
+    .settings-section { padding: 12px 14px; border-bottom: 1px solid #1e293b; }
+    .settings-section h3 { font-size: 11px; font-weight: 600; color: #6366f1; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+    .hotkey-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .hotkey-label { font-size: 11px; color: #94a3b8; flex: 1; }
+    .hotkey-input {
+      background: #0f172a; border: 1px solid #334155; border-radius: 4px;
+      padding: 3px 8px; color: #e2e8f0; font-size: 11px; width: 120px; outline: none; font-family: monospace;
+    }
+    .hotkey-input:focus { border-color: #6366f1; }
+    .settings-note { font-size: 10px; color: #475569; line-height: 1.5; margin-top: 4px; }
+    .settings-note a { color: #6366f1; text-decoration: none; }
+    .settings-note a:hover { text-decoration: underline; }
+    .settings-save-btn {
+      margin: 10px 14px; width: calc(100% - 28px);
+      background: #6366f1; color: white; border: none; padding: 7px;
+      border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .settings-save-btn:hover { background: #4f46e5; }
+    /* ── Misc ── */
+    .privacy-note { font-size: 10px; color: #475569; margin-top: 4px; }
+    .privacy-note a { color: #6366f1; text-decoration: none; }
+    .privacy-note a:hover { text-decoration: underline; }
+    .prompt-title { font-size: 12px; font-weight: 600; color: #f1f5f9; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prompt-author { font-size: 10px; color: #64748b; }
+    .prompt-stats { display: flex; gap: 8px; font-size: 10px; color: #64748b; }
+    .loading, .empty, .error {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 32px 16px; gap: 8px;
+      color: #475569; text-align: center; font-size: 12px;
+    }
+    .spinner {
+      width: 24px; height: 24px; border: 2px solid #334155;
+      border-top-color: #6366f1; border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #toast {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; border: 1px solid #334155; color: #e2e8f0;
+      padding: 7px 14px; border-radius: 6px; font-size: 11px;
+      display: none; z-index: 999; white-space: nowrap;
+    }
+    #toast.show { display: block; }
+    #toast.success { border-color: #6366f1; color: #a5b4fc; }
+    #toast.error-toast { border-color: #ef4444; color: #fca5a5; }
+    .tab-panel { display: none; flex-direction: column; height: 100%; overflow: hidden; }
+    .tab-panel.active { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-logo">AI</div>
+    <span class="header-title">AI Comparator</span>
+    <span class="header-user" id="header-user"></span>
+    <a href="https://your-domain.com" target="_blank" class="open-app-btn">Open App</a>
+  </div>
+
+  <!-- Auth gate -->
+  <div id="auth-gate" style="display:none;">
+    <div class="header-logo" style="width:48px;height:48px;font-size:22px;border-radius:12px;">AI</div>
+    <p>Sign in to AI Comparator to access your prompts, skills, and the Marketplace.</p>
+    <button class="login-btn" id="login-btn">Sign In</button>
+    <p class="privacy-note">This extension sends your selections to your-domain.com. <a href="https://your-domain.com/privacy" target="_blank">Privacy Policy</a></p>
+  </div>
+
+  <!-- Main UI -->
+  <div id="main-ui" style="display:none; flex-direction:column; flex:1; overflow:hidden;">
+    <div class="tabs">
+      <div class="tab active" data-tab="selection">Selection</div>
+      <div class="tab" data-tab="my-prompts">Prompts</div>
+      <div class="tab" data-tab="skills">Skills ⚡</div>
+      <div class="tab" data-tab="marketplace">Market</div>
+      <div class="tab" data-tab="settings">⚙</div>
+    </div>
+
+    <!-- ── Selection Panel ── -->
+    <div class="tab-panel active" id="panel-selection">
+      <div class="selection-area">
+        <div class="selection-box empty-hint" id="selection-box">
+          Highlight text on any webpage &mdash; it will appear here automatically.
+        </div>
+        <div class="selection-meta" id="selection-meta"></div>
+      </div>
+      <div class="selection-actions">
+        <button class="action-btn btn-save" id="sel-save-btn" disabled>Save to Library</button>
+        <button class="action-btn btn-compare" id="sel-compare-btn" disabled>Compare</button>
+        <button class="action-btn btn-copy" id="sel-copy-btn" disabled>Copy</button>
+      </div>
+      <div class="engine-picker-row">
+        <label for="engine-select">Rewrite for:</label>
+        <select id="engine-select">
+          <option value="" disabled>Loading models&hellip;</option>
+        </select>
+        <button class="action-btn btn-rewrite" id="sel-rewrite-btn" disabled>Rewrite &#10022;</button>
+      </div>
+      <div class="credit-row">
+        <span class="credit-badge" id="credit-badge">Loading&hellip;</span>
+      </div>
+      <div class="rewrite-result" id="rewrite-result" style="display:none;">
+        <div class="rewrite-result-label">Rewritten for <span id="rewrite-engine-label"></span></div>
+        <div class="rewrite-result-box" id="rewrite-result-text"></div>
+        <ul class="rewrite-changes" id="rewrite-changes"></ul>
+        <div class="rewrite-actions">
+          <button class="action-btn btn-copy" id="rewrite-copy-btn">Copy</button>
+          <button class="action-btn btn-paste" id="rewrite-paste-btn">Paste to Page</button>
+          <button class="action-btn btn-compare" id="rewrite-compare-btn">Compare</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── My Prompts Panel ── -->
+    <div class="tab-panel" id="panel-my-prompts">
+      <div class="search-bar">
+        <input type="text" id="search-my" placeholder="Search your prompts&hellip;" />
+      </div>
+      <div class="content" id="list-my-prompts">
+        <div class="loading"><div class="spinner"></div><span>Loading your prompts&hellip;</span></div>
+      </div>
+    </div>
+
+    <!-- ── Skills Panel ── -->
+    <div class="tab-panel" id="panel-skills">
+      <!-- Paste & Classify area -->
+      <div class="paste-section">
+        <textarea id="paste-classify-input" rows="3" placeholder="Paste a skill or prompt here to auto-classify and save it&hellip;"></textarea>
+        <div class="paste-section-actions">
+          <button class="action-btn btn-classify" id="btn-paste-classify">&#128203; Classify &amp; Save</button>
+          <button class="action-btn btn-copy" id="btn-paste-clear" style="flex:0;padding:5px 10px;">Clear</button>
+        </div>
+        <!-- Classification result banner -->
+        <div class="classify-banner" id="classify-banner">
+          <div class="classify-title" id="classify-title"></div>
+          <div id="classify-reasoning" style="font-size:10px;color:#94a3b8;"></div>
+          <div class="classify-actions" id="classify-actions"></div>
+        </div>
+      </div>
+      <!-- Search -->
+      <div class="search-bar">
+        <input type="text" id="search-skills" placeholder="Search your skills&hellip;" />
+      </div>
+      <div class="content" id="list-skills">
+        <div class="loading"><div class="spinner"></div><span>Loading your skills&hellip;</span></div>
+      </div>
+    </div>
+
+    <!-- ── Marketplace Panel ── -->
+    <div class="tab-panel" id="panel-marketplace">
+      <div class="search-bar">
+        <input type="text" id="search-market" placeholder="Search marketplace&hellip;" />
+      </div>
+      <div class="content" id="list-marketplace">
+        <div class="loading"><div class="spinner"></div><span>Loading marketplace&hellip;</span></div>
+      </div>
+    </div>
+
+    <!-- ── Settings Panel ── -->
+    <div class="tab-panel" id="panel-settings" style="overflow-y:auto;">
+      <div class="settings-section">
+        <h3>Keyboard Shortcuts</h3>
+        <p class="settings-note" style="margin-bottom:8px;">
+          Default shortcuts are set in the manifest. To customize them, go to
+          <a href="chrome://extensions/shortcuts" target="_blank">chrome://extensions/shortcuts</a>.
+          The shortcuts below are shown for reference and saved locally.
+        </p>
+        <div class="hotkey-row">
+          <span class="hotkey-label">Open popup</span>
+          <input class="hotkey-input" id="hk-open" data-key="open-popup" value="Alt+Shift+A" readonly />
+        </div>
+        <div class="hotkey-row">
+          <span class="hotkey-label">Save selection</span>
+          <input class="hotkey-input" id="hk-save" data-key="save-selection" value="Alt+Shift+S" readonly />
+        </div>
+        <div class="hotkey-row">
+          <span class="hotkey-label">Compare selection</span>
+          <input class="hotkey-input" id="hk-compare" data-key="compare-selection" value="Alt+Shift+C" readonly />
+        </div>
+        <div class="hotkey-row">
+          <span class="hotkey-label">Paste &amp; Classify</span>
+          <input class="hotkey-input" id="hk-classify" data-key="paste-classify" value="Alt+Shift+P" readonly />
+        </div>
+        <p class="settings-note">To change shortcuts, click the link above and find &ldquo;AI Comparator&rdquo; in the list.</p>
+      </div>
+      <div class="settings-section">
+        <h3>Auto-Classify Paste</h3>
+        <div class="hotkey-row" style="margin-bottom:0;">
+          <span class="hotkey-label">Auto-classify on paste in Skills tab</span>
+          <label style="cursor:pointer;display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="auto-classify-toggle" checked style="accent-color:#6366f1;" />
+            <span style="font-size:11px;color:#94a3b8;">On</span>
+          </label>
+        </div>
+        <p class="settings-note" style="margin-top:4px;">When enabled, pasting text in the Skills tab automatically triggers classification.</p>
+      </div>
+      <div class="settings-section">
+        <h3>Account</h3>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <a href="https://your-domain.com/skills" target="_blank" class="open-app-btn" style="font-size:11px;">My Skills</a>
+          <a href="https://your-domain.com/marketplace" target="_blank" class="open-app-btn" style="font-size:11px;">Marketplace</a>
+          <a href="https://your-domain.com/pricing" target="_blank" class="open-app-btn" style="font-size:11px;">Upgrade</a>
+        </div>
+      </div>
+      <button class="settings-save-btn" id="settings-save-btn">Save Settings</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

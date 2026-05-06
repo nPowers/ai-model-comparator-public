@@ -1,0 +1,1 @@
+ALTER TABLE `queries` MODIFY COLUMN `publicId` varchar(36);
