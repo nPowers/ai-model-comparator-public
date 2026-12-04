@@ -5,25 +5,25 @@
 # Docs: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 
 # Default owner for everything not matched below
-* @your-github-username
+* @nPowers
 
 # Core framework — auth, context, session handling
-server/_core/                   @your-github-username
+server/_core/                   @nPowers
 
 # Database schema and migrations — requires careful review
-drizzle/                        @your-github-username
+drizzle/                        @nPowers
 
 # CI/CD and GitHub configuration
-.github/                        @your-github-username
+.github/                        @nPowers
 
 # Stripe and billing logic
-server/routersStripe.ts         @your-github-username
-client/src/pages/Billing.tsx    @your-github-username
+server/routersStripe.ts         @nPowers
+client/src/pages/Billing.tsx    @nPowers
 
 # Security-sensitive auth flows
-server/routersMagicAuth.ts      @your-github-username
-server/routersPasswordReset.ts  @your-github-username
-server/skillScanner.ts          @your-github-username
+server/routersMagicAuth.ts      @nPowers
+server/routersPasswordReset.ts  @nPowers
+server/skillScanner.ts          @nPowers
 
 # Environment and secrets configuration
-.env.example                    @your-github-username
+.env.example                    @nPowers
